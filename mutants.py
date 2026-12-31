@@ -1,6 +1,6 @@
 """検査器をわざと壊し、OCaml との突き合わせが何本目で気づくかを数える。
-    python code/mutants.py       （ocaml が PATH にあること。数分かかる）
-kata.py は code/chapters/ch16、突き合わせは code/ocaml.py を使う。"""
+    python3 mutants.py       （ocaml が PATH にあること。数分かかる）
+このファイルと同じ場所の chapters/ch16/kata.py と ocaml.py を使う。"""
 import random
 import sys
 from pathlib import Path

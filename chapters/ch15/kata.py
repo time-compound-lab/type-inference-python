@@ -618,87 +618,83 @@ def point(text):
         print("  " + str(m))
 
 
-@dataclass
-# 使うたびに、調べ直すもの
-class Copy:
-    env: dict
-    e: object
+# 木の節の位置を、外側から順に
+def places(e):
+    out = [e.pos]
+    for part in vars(e).values():
+        if hasattr(part, "pos"):
+            out += places(part)
+    return list(dict.fromkeys(out))
 
 
-# もとの規則
-plain_Name = infer_Name
+# off の位置の節を黙らせても、まだ断られるか
+def fails(text, off):
+    old = {k: globals()[k]
+           for k in ("infer", "need", "quiet")}
+    here = []
 
+    def infer(env, e):
+        # 黙った節の答えは、新しい未知
+        if e.pos in off and isinstance(e, Name):
+            return fresh()
+        # 黙った fun は、書いてある型も忘れる
+        if e.pos in off and isinstance(e, Fun):
+            e = Fun(e.arg, None, e.body, e.pos)
+        here.append(e.pos)
+        t = old["infer"](env, e)
+        here.pop()
+        return fresh() if e.pos in off else t
 
-def copy_Name(env, e):
-    c = env.get(e.name)
-    if not isinstance(c, Copy):
-        return plain_Name(env, e)
-    if isinstance(c.e, Let):
-        return infer(c.env, c.e.value)
-    # let rec は、自分を未知にして
-    a = fresh()
-    env = c.env | {c.e.name: a}
-    need(infer(env, c.e.value), a, c.e)
-    return a
+    def need(a, b, e):
+        if here[-1] not in off:
+            old["need"](a, b, e)
 
+    def quiet(e):
+        return e.pos in off or old["quiet"](e)
 
-def copy_Let(env, e):
-    # 使わなくても、一度は調べる
-    if quiet(e.value):
-        infer(env, e.value)
-        c = Copy(env, e)
-    else:
-        c = infer(env, e.value)
-    return infer(env | {e.name: c}, e.body)
-
-
-def copy_Rec(env, e):
-    env = env | {e.name: Copy(env, e)}
-    infer(env, Name(e.name, e.pos))
-    return infer(env, e.body)
-
-
-# 解かずに、式をためる
-def gather(text):
-    def tagged(env, e):
-        rule = globals()["infer_" + type(e).__name__]
-        v = fresh()
-        need(rule(env, e), v, e)
-        return v
-
-    new = {"need": lambda *eq: EQS.append(eq),
-           "infer": tagged, "infer_Name": copy_Name,
-           "infer_Let": copy_Let, "infer_Rec": copy_Rec}
-    old = {k: globals()[k] for k in new}
-    globals().update(new)
+    globals().update(infer=infer, need=need, quiet=quiet)
     try:
-        reset()
-        infer(ENV, parse(text))
-        return list(EQS)
+        typeof(text)
+        return False
+    except Mistake:
+        return True
     finally:
         globals().update(old)
 
 
-def solvable(eqs):
-    SUB.clear()
-    try:
-        for a, b, e in eqs:
-            unify(a, b, e)
-        return True
-    except Mistake:
-        return False
-
-
 # 関わっている所だけを残す
 def suspects(text):
-    eqs = gather(text)
-    if solvable(eqs):
+    off = set()
+    if not fails(text, off):
         return []
-    for p in dict.fromkeys(e.pos for _, _, e in eqs):
-        rest = [eq for eq in eqs if eq[2].pos != p]
-        if not solvable(rest):
-            eqs = rest
-    return sorted({e.pos for _, _, e in eqs})
+    todo = places(parse(text))
+    for p in todo:
+        if fails(text, off | {p}):
+            off.add(p)
+    return sorted(set(todo) - off)
+
+
+OBJECT = T("object")
+
+
+# a または b
+def union(a, b):
+    return T("|", (a, b))
+
+
+# a の値を、b の値として使ってよいか
+def below(a, b):
+    if a == b or b == OBJECT:
+        return True
+    if a.name == "|":
+        return all(below(x, b) for x in a.args)
+    if b.name == "|":
+        return any(below(a, x) for x in b.args)
+    if a.name == b.name == "->":
+        # 入り口は、向きが逆になる
+        return (below(b.args[0], a.args[0])
+                and below(a.args[1], b.args[1]))
+    return False
 
 
 # 上げる：型を答える
@@ -713,6 +709,18 @@ def synth(env, e):
         case Let(x, v, body):
             env = env | {x: synth(env, v)}
             return synth(env, body)
+        case Op(op, a, b):
+            against(env, a, INT)
+            against(env, b, INT)
+            return BOOL if op in "=<" else INT
+        case If(c, a, b):
+            against(env, c, BOOL)
+            t = synth(env, a)
+            against(env, b, t)
+            return t
+        case Fun(x, ann, body) if ann:
+            a = read_type(ann)
+            return fn(a, synth(env | {x: a}, body))
     # 残りは第2章のまま
     return check(env, e)
 
@@ -727,5 +735,8 @@ def against(env, e, want):
             against(env, c, BOOL)
             against(env, a, want)
             against(env, b, want)
+        case Let(x, v, body):
+            env = env | {x: synth(env, v)}
+            against(env, body, want)
         case _:
             same(synth(env, e), want, e)

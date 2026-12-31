@@ -22,7 +22,7 @@ python3 -c "from kata import *; print(typeof('fun f x -> f (f x)'))"
 
 ## フォルダ
 
-`chapters/ch01`〜`ch16` は、各章の終わりの kata.py（検査器）と mame.py（題材の言語）です。どのフォルダも、それだけで動きます。`ocaml.py` は第16章の突き合わせです。
+`chapters/ch01`〜`ch16` は、各章の終わりの kata.py（検査器）と mame.py（題材の言語）です。どのフォルダも、それだけで動きます。`ocaml.py` は第16章の突き合わせ、`mutants.py` は 16.6 節、`check_slice.py` は 14.4 節の試験、`check_inputs.py` は本に無い入力での試験です。
 
 ## 使ってよい範囲
 

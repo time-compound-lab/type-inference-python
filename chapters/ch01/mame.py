@@ -55,6 +55,7 @@ TOKEN = re.compile(r"""
 """, re.X | re.S)
 WORDS = {"fun", "let", "rec", "in", "if", "then",
          "else", "match", "with", "true", "false"}
+BASIC = {"int", "bool", "unit"}
 
 
 class BadSyntax(Exception):
@@ -245,10 +246,17 @@ class Parser:
             if is_name(self.w):
                 out.append((self.next(), None))
                 continue
+            pos = self.pos
             self.next()
             x = self.name()
             self.eat(":")
-            out.append((x, self.type()))
+            i, ann = self.i, self.type()
+            # 'a などの型変数は、書けない
+            if any(w[0] == "'" for w, _ in
+                   self.toks[i:self.i]):
+                raise BadSyntax(f"{pos} 文字目："
+                                "型変数は書けない")
+            out.append((x, ann))
             self.eat(")")
         if not out:
             # 引数が無い
@@ -276,7 +284,10 @@ class Parser:
             a = self.type()
             self.eat(")")
         else:
-            a = self.name()
+            pos, a = self.pos, self.name()
+            if a[0] != "'" and a not in BASIC:
+                raise BadSyntax(f"{pos} 文字目："
+                                f"{a} という型は無い")
         while self.w in ("list", "ref"):
             a = (self.next(), a)
         return a
