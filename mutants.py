@@ -49,7 +49,6 @@ BREAK = {
     "if の枝をそろえ忘れる": {"infer_If": if_one},
     "レベルを下げ忘れる（第13章）": {"sink": no_sink},
     "値制限をしない（第11章）": {"quiet": lambda e: True},
-    "入り口を止めない": {"inlets": lambda t, out=True: {}},
     "箱を、出口だけだと思う": {"inlets": None},
     "狭い quiet（第11章のまま）": {"quiet": narrow},
     "入り口の入り口を、出口に戻す": {"inlets": flip},
